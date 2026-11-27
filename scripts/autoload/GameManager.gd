@@ -5,10 +5,29 @@ signal gold_changed(new_gold: int)
 signal exp_changed(current_exp: int, max_exp: int, level: int)
 signal equipment_changed
 signal skills_changed
-signal stage_changed(stage: int, wave: int)
 signal combat_log_added(text: String)
 
 const SAVE_PATH := "user://idle_rpg_save.json"
+
+# 怪物圖鑑設定表（統一管理怪物名稱、原生繪圖代表色與貼圖鍵值）
+const MONSTER_CATALOG: Array[Dictionary] = [
+	{"name": "翠綠史萊姆", "color": Color(0.35, 0.85, 0.45), "sprite_key": "slime"},
+	{"name": "狂暴哥布林", "color": Color(0.85, 0.45, 0.25), "sprite_key": "goblin"},
+	{"name": "暗影骷髏兵", "color": Color(0.65, 0.45, 0.85), "sprite_key": "skeleton"},
+	{"name": "雙頭魔狼", "color": Color(0.25, 0.75, 0.85), "sprite_key": "wolf"},
+	{"name": "深淵石像鬼", "color": Color(0.85, 0.25, 0.45), "sprite_key": "gargoyle"}
+]
+
+func get_monster_config(index: int) -> Dictionary:
+	return MONSTER_CATALOG[posmod(index, MONSTER_CATALOG.size())]
+
+func get_normal_monster_max_hp(kills: int) -> int:
+	var k := maxi(0, kills)
+	return int(38 + k * 5.0 + pow(k, 1.08) * 1.5)
+
+func get_normal_monster_atk(kills: int) -> int:
+	var k := maxi(0, kills)
+	return int(5 + k * 0.45 + pow(k, 1.03) * 0.2)
 
 # 玩家基礎數值與無盡討伐進度
 var level: int = 1
@@ -26,8 +45,14 @@ signal boss_rush_ended
 var is_boss_rush: bool = false
 var boss_rush_timer: float = 0.0
 var boss_rush_duration: float = 15.0 # FEVER 持續時間 (秒)
-var boss_rush_trigger_chance: float = 0.35 # 擊敗菁英怪時觸發 BOSS RUSH 的機率 (35%)
+var boss_rush_trigger_chance: float = 0.35 # 擊敗菁英怪時觸發 BOSS RUSH 的基礎機率 (35%)
 var boss_rush_kill_count: int = 0 # 該次 BOSS RUSH 期間擊殺的菁英怪數量
+
+# 🔮 遠古符文石共鳴系統 (方案 1：三符文聽牌/開獎演出 + 方案 2：共鳴槽累積與保底天井)
+# 設為 false 即可隨時一鍵無縫退回原本的純機率舊版邏輯
+var use_rune_resonance_system: bool = true
+var rune_resonance: float = 0.0 # 0.0 ~ 100.0
+var is_current_enemy_elite: bool = false
 
 # 基礎屬性
 var base_max_hp: int = 120
@@ -320,7 +345,7 @@ func sell_inventory_item(index: int) -> void:
 	if index < 0 or index >= inventory.size():
 		return
 	var item: EquipmentData = inventory[index]
-	var sell_price := int(10 * item.rarity * item.level)
+	var sell_price := item.get_sell_price()
 	inventory.remove_at(index)
 	add_gold(sell_price)
 	combat_log_added.emit("💰 出售【%s】獲得 %d 金幣" % [item.item_name, sell_price])
@@ -388,7 +413,7 @@ func auto_sell_weaker() -> Dictionary:
 	for i in range(inventory.size() - 1, -1, -1):
 		var inv_item: EquipmentData = inventory[i]
 		if is_weaker_than_equipped(inv_item):
-			var sell_price := int(10 * inv_item.rarity * inv_item.level)
+			var sell_price := inv_item.get_sell_price()
 			total_gold += sell_price
 			sold_count += 1
 			inventory.remove_at(i)
@@ -544,7 +569,10 @@ func generate_rush_chest_reward(kills: int) -> Dictionary:
 	var tier := get_current_tier()
 	var drops: Array[EquipmentData] = []
 	for i in range(item_count):
-		drops.append(generate_random_equipment(tier, source_type))
+		var drop := generate_random_equipment(tier, source_type)
+		# 立即寫入背包資料結構（防止關遊戲、自動存檔或連續開箱導致裝備遺失），待飛行演出落地時再觸發 UI 刷新
+		inventory.append(drop)
+		drops.append(drop)
 
 	return {
 		"has_chest": true,
@@ -611,11 +639,37 @@ func reset_skills() -> int:
 	stats_changed.emit()
 	return refunded
 
+# 🔮 符文共鳴度與動態機率計算
+func get_effective_elite_spawn_chance() -> float:
+	if not use_rune_resonance_system:
+		return elite_spawn_chance
+	if rune_resonance >= 100.0:
+		return 1.0
+	elif rune_resonance >= 80.0:
+		return 0.45
+	elif rune_resonance >= 40.0:
+		return 0.30
+	return elite_spawn_chance
+
+func get_effective_rush_chance() -> float:
+	if not use_rune_resonance_system:
+		return boss_rush_trigger_chance
+	# 隨符文共鳴度 (0%~100%) 由 35% 線性提升至 100% 保底天井
+	return clampf(boss_rush_trigger_chance + (rune_resonance / 100.0) * (1.0 - boss_rush_trigger_chance), 0.0, 1.0)
+
+func add_rune_resonance(amount: float) -> void:
+	if not use_rune_resonance_system or is_boss_rush:
+		return
+	rune_resonance = clampf(rune_resonance + amount, 0.0, 100.0)
+	if rune_resonance >= 100.0 and not is_current_enemy_elite:
+		next_is_elite = true
+
 # 🎰 FEVER / BOSS RUSH 啟動與結束控制
 func start_boss_rush(duration: float = -1.0) -> void:
 	is_boss_rush = true
 	boss_rush_timer = boss_rush_duration if duration <= 0.0 else duration
 	boss_rush_kill_count = 0
+	rune_resonance = 0.0
 	next_is_elite = true
 	boss_rush_started.emit(boss_rush_timer)
 	combat_log_added.emit("🎰🔥【FEVER！BOSS RUSH 狂熱模式爆發！】🔥🎰")
@@ -629,116 +683,34 @@ func end_boss_rush() -> void:
 	boss_rush_ended.emit()
 	combat_log_added.emit("🏁【BOSS RUSH FEVER 結束】本次狂熱共討伐了 %d 隻菁英怪！戰場回歸平靜。" % boss_rush_kill_count)
 
-# 💾 進度存檔與讀檔系統 (Save & Load System)
+# 💾 進度存檔與讀檔系統 (委派給 SaveSystem)
 func save_game() -> bool:
-	var save_dict := {
-		"version": 1,
-		"level": level,
-		"current_exp": current_exp,
-		"gold": gold,
-		"skill_points": skill_points,
-		"kill_count": kill_count,
-		"equipped": {},
-		"inventory": [],
-		"skills": []
-	}
-
-	# 1. 穿戴裝備
-	for slot_key in equipped.keys():
-		var item: EquipmentData = equipped[slot_key]
-		if item != null:
-			save_dict["equipped"][str(slot_key)] = item.to_dict()
-		else:
-			save_dict["equipped"][str(slot_key)] = null
-
-	# 2. 背包裝備
-	for item: EquipmentData in inventory:
-		if item != null:
-			save_dict["inventory"].append(item.to_dict())
-
-	# 3. 技能進度
-	for s: SkillData in skills:
-		save_dict["skills"].append(s.to_dict())
-
-	var json_str := JSON.stringify(save_dict, "\t")
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file == null:
-		print("[Save] 無法寫入存檔檔案: ", SAVE_PATH)
-		return false
-	file.store_string(json_str)
-	file.close()
-	return true
+	return SaveSystem.save_game(self, SAVE_PATH)
 
 func load_game() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH):
+	if not SaveSystem.load_game(self, SAVE_PATH):
 		return false
-
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if file == null:
-		return false
-
-	var json_str := file.get_as_text()
-	file.close()
-
-	var parse_result = JSON.parse_string(json_str)
-	if typeof(parse_result) != TYPE_DICTIONARY:
-		return false
-
-	var d: Dictionary = parse_result
-
-	level = int(d.get("level", 1))
-	current_exp = int(d.get("current_exp", 0))
-	gold = int(d.get("gold", 50))
-	skill_points = int(d.get("skill_points", 0))
-	kill_count = int(d.get("kill_count", 0))
-
-	# 讀取穿戴裝備
-	if d.has("equipped") and typeof(d["equipped"]) == TYPE_DICTIONARY:
-		var eq_dict: Dictionary = d["equipped"]
-		for slot_key_str in eq_dict.keys():
-			var slot_key := int(slot_key_str) as EquipmentData.SlotType
-			var item_data = eq_dict[slot_key_str]
-			if typeof(item_data) == TYPE_DICTIONARY:
-				equipped[slot_key] = EquipmentData.from_dict(item_data)
-			else:
-				equipped[slot_key] = null
-
-	# 讀取背包裝備
-	if d.has("inventory") and typeof(d["inventory"]) == TYPE_ARRAY:
-		inventory.clear()
-		for item_dict in d["inventory"]:
-			if typeof(item_dict) == TYPE_DICTIONARY:
-				inventory.append(EquipmentData.from_dict(item_dict))
-
-	# 讀取技能學習狀態
-	if d.has("skills") and typeof(d["skills"]) == TYPE_ARRAY:
-		var skill_map: Dictionary = {}
-		for sk_data in d["skills"]:
-			if typeof(sk_data) == TYPE_DICTIONARY and sk_data.has("id"):
-				skill_map[sk_data["id"]] = sk_data
-		for s in skills:
-			if skill_map.has(s.id):
-				s.apply_dict(skill_map[s.id])
-
 	stats_changed.emit()
 	gold_changed.emit(gold)
 	exp_changed.emit(current_exp, get_max_exp(), level)
 	equipment_changed.emit()
 	skills_changed.emit()
-	print("[Load] 成功讀取遊戲進度！Lv.", level, " 金幣: ", gold, " 累計擊殺: ", kill_count)
 	return true
 
 func reset_save_data() -> void:
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+	SaveSystem.delete_save(SAVE_PATH)
 	level = 1
 	current_exp = 0
 	gold = 50
 	skill_points = 0
 	kill_count = 0
+	rune_resonance = 0.0
 	next_is_elite = false
+	is_current_enemy_elite = false
 	is_boss_rush = false
 	boss_rush_timer = 0.0
+	boss_rush_kill_count = 0
+	inventory.clear()
 	_init_default_skills()
 	_init_starter_equipment()
 	stats_changed.emit()

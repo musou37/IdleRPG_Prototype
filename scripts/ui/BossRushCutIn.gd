@@ -89,8 +89,10 @@ func _draw() -> void:
 
 	var a := clampf(banner_alpha, 0.0, 1.0)
 
-	# 1. 全畫面超必殺暗轉背景 (壓暗整個 720x960 遊戲畫面，凸顯中央 Cut-In)
-	draw_rect(Rect2(0, 0, 720, 960), Color(0.02, 0.01, 0.06, 0.74 * a))
+	var vp_rect := get_viewport_rect()
+
+	# 1. 全畫面超必殺暗轉背景 (壓暗整個遊戲畫面，凸顯中央 Cut-In)
+	draw_rect(vp_rect, Color(0.02, 0.01, 0.06, 0.74 * a))
 
 	# 2. 橫跨全螢幕中央的斜切超必殺橫幅帶 (y = 230 ~ 570，直接跨在戰鬥區與下方介面正中央)
 	var band_top_left := 265.0
@@ -136,7 +138,7 @@ func _draw() -> void:
 
 	# 5. 全畫面必殺閃白光效
 	if flash_alpha > 0.0:
-		draw_rect(Rect2(0, 0, 720, 960), Color(1.0, 0.97, 0.88, flash_alpha * 0.65))
+		draw_rect(vp_rect, Color(1.0, 0.97, 0.88, flash_alpha * 0.65))
 
 
 func _draw_left_hero_portrait(master_alpha: float) -> void:

@@ -34,6 +34,7 @@ var cooldown_sec: float = 0.0
 func _init(slot_size: Vector2 = Vector2(56, 56)) -> void:
 	custom_minimum_size = slot_size
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	set_process(false)
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
@@ -90,7 +91,7 @@ func setup_equipment(item: EquipmentData, empty_slot: EquipmentData.SlotType = E
 				tip += "\n────────────────\n🔽 比目前穿戴的裝備較弱"
 			else:
 				tip += "\n────────────────\n🟰 與目前穿戴戰力持平"
-			var sell_price := int(10 * item.rarity * item.level)
+			var sell_price := item.get_sell_price()
 			tip += "\n🖱️ [左鍵點擊] 穿戴裝備\n🖱️ [右鍵點擊] 出售 (+%d 金幣)" % sell_price
 		else:
 			var cost := item.get_upgrade_cost()
@@ -103,11 +104,13 @@ func setup_equipment(item: EquipmentData, empty_slot: EquipmentData.SlotType = E
 				icon_kind = Kind.ARMOR
 			EquipmentData.SlotType.SHIELD:
 				icon_kind = Kind.SHIELD
+	set_process(is_rainbow_border)
 	queue_redraw()
 
 func setup_skill(skill: SkillData) -> void:
 	is_locked = not skill.is_learned()
 	is_rainbow_border = false
+	set_process(false)
 	if skill.is_learned():
 		badge_text = "Lv.%d" % skill.level
 	elif GameManager.level < skill.required_level:
@@ -139,13 +142,15 @@ func setup_skill(skill: SkillData) -> void:
 	queue_redraw()
 
 func update_cooldown(skill: SkillData) -> void:
+	var new_sec := 0.0
+	var new_ratio := 0.0
 	if skill != null and skill.is_learned() and skill.is_active_skill() and skill.cooldown > 0.0:
-		cooldown_sec = maxf(0.0, skill.current_cd)
-		cooldown_ratio = clampf(cooldown_sec / skill.cooldown, 0.0, 1.0)
-	else:
-		cooldown_sec = 0.0
-		cooldown_ratio = 0.0
-	queue_redraw()
+		new_sec = maxf(0.0, skill.current_cd)
+		new_ratio = clampf(new_sec / skill.cooldown, 0.0, 1.0)
+	if not is_equal_approx(cooldown_ratio, new_ratio) or int(cooldown_sec * 10.0) != int(new_sec * 10.0):
+		cooldown_sec = new_sec
+		cooldown_ratio = new_ratio
+		queue_redraw()
 
 func _draw_rainbow_border(r_box: Rect2, width: float) -> void:
 	var p0 := r_box.position

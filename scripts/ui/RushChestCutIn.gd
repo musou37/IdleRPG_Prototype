@@ -96,6 +96,16 @@ func play_chest_cut_in(reward_data: Dictionary) -> void:
 	queue_redraw()
 
 
+func force_stop() -> void:
+	if not is_playing:
+		return
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
+	for child in get_children():
+		child.queue_free()
+	_finish_chest_cut_in()
+
+
 func _finish_chest_cut_in() -> void:
 	is_playing = false
 	visible = false
@@ -107,6 +117,7 @@ func _finish_chest_cut_in() -> void:
 		Engine.time_scale = 2.0
 	else:
 		Engine.time_scale = 1.0
+	GameManager.equipment_changed.emit()
 	chest_sequence_finished.emit()
 
 
@@ -118,10 +129,6 @@ func _spawn_chest_loot_fountain(origin_pos: Vector2) -> void:
 	for i in range(count):
 		var item: EquipmentData = reward_items[i]
 		var fx := DroppedItemFX.new(item)
-		fx.process_mode = Node.PROCESS_MODE_ALWAYS
-		fx.position = origin_pos - Vector2(28, 28)
-		fx.scale = Vector2(0.35, 0.35)
-		fx.modulate.a = 0.0
 		add_child(fx)
 
 		# 依道具數量扇形均勻展開落點 (在畫面正中央橫幅帶 x: 95 ~ 625 之間呈扇形噴發)
@@ -131,37 +138,20 @@ func _spawn_chest_loot_fountain(origin_pos: Vector2) -> void:
 		var ground_y := 515.0 + randf_range(-14.0, 16.0)
 		var apex_y := origin_pos.y - randf_range(125.0, 175.0)
 		var delay := i * 0.06 # 連續噴發節奏感
-
-		var tw := create_tween()
-		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-		if delay > 0.0:
-			tw.tween_interval(delay)
-
-		# 1. 從打開的寶箱內部向上拋物線噴出並彈跳落地
-		tw.tween_property(fx, "modulate:a", 1.0, 0.10)
-		tw.parallel().tween_property(fx, "scale", Vector2(1.24, 1.24), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(fx, "position:x", land_x, 0.46).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(fx, "position:y", apex_y, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.chain().tween_property(fx, "position:y", ground_y, 0.26).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(fx, "scale", Vector2(1.05, 1.05), 0.24)
-
-		# 2. 觸地瞬間彈出裝備品階與名稱浮動文字
-		tw.chain().tween_callback(func():
-			_spawn_cut_in_floating_label(Vector2(land_x - 30.0, ground_y - 26.0), "[%s] %s" % [item.get_rarity_name(), item.item_name], item.get_rarity_color())
-		)
-
-		# 3. 在畫面上閃耀停留供玩家欣賞，接著飛入下方背包區
-		tw.chain().tween_interval(0.75)
 		var bag_target := Vector2(360.0 - 28.0, 680.0)
-		tw.chain().tween_property(fx, "position", bag_target, 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-		tw.parallel().tween_property(fx, "scale", Vector2(0.35, 0.35), 0.36)
-		tw.parallel().tween_property(fx, "modulate:a", 0.0, 0.36)
 
-		# 4. 實際寫入背包並通知 UI 更新
-		tw.chain().tween_callback(func():
-			GameManager.inventory.append(item)
-			GameManager.equipment_changed.emit()
-			fx.queue_free()
+		fx.play_parabolic_drop(
+			origin_pos,
+			Vector2(land_x, ground_y),
+			apex_y,
+			bag_target,
+			0.75,
+			delay,
+			true,
+			func():
+				_spawn_cut_in_floating_label(Vector2(land_x - 30.0, ground_y - 26.0), "[%s] %s" % [item.get_rarity_name(), item.item_name], item.get_rarity_color()),
+			func():
+				GameManager.equipment_changed.emit()
 		)
 
 
@@ -200,9 +190,10 @@ func _draw() -> void:
 
 	var a := clampf(banner_alpha, 0.0, 1.0)
 	var center := Vector2(360.0, 420.0)
+	var vp_rect := get_viewport_rect()
 
 	# 1. 全螢幕半透明暗轉背景 (暫停戰鬥並凸顯正中央的寶箱開箱演出)
-	draw_rect(Rect2(0, 0, 720, 960), Color(0.02, 0.02, 0.06, 0.76 * a))
+	draw_rect(vp_rect, Color(0.02, 0.02, 0.06, 0.76 * a))
 
 	# 2. 依寶箱階級決定主題配色 (1: 華麗藍金, 2: 奢華紫紅金, 3: 究極幻彩聖金)
 	var theme_bg := Color(0.08, 0.16, 0.36, 0.96 * a)
@@ -291,7 +282,7 @@ func _draw() -> void:
 
 	# 8. 開箱瞬間閃白特效
 	if flash_alpha > 0.0:
-		draw_rect(Rect2(0, 0, 720, 960), Color(1.0, 0.98, 0.88, flash_alpha * 0.68))
+		draw_rect(vp_rect, Color(1.0, 0.98, 0.88, flash_alpha * 0.68))
 
 
 func _draw_procedural_chest(c_pos: Vector2, sc_vec: Vector2, alpha: float) -> void:

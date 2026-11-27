@@ -14,6 +14,7 @@ var enemy_attack_timer: float = 0.0
 var enemy_color := Color(0.35, 0.85, 0.45)
 var enemy_is_boss := false
 var enemy_title: String = ""
+var enemy_sprite_key: String = ""
 var slash_alpha: float = 0.0
 var slash_pos := Vector2.ZERO
 var is_reviving: bool = false
@@ -23,7 +24,7 @@ var fever_anim_timer: float = 0.0
 
 func _process(delta: float) -> void:
 	var need_redraw := false
-	if is_boss_rush:
+	if is_boss_rush or (GameManager.use_rune_resonance_system and (GameManager.rune_resonance >= 70.0 or enemy_is_boss)):
 		fever_anim_timer += delta
 		need_redraw = true
 	if hero_attack_timer > 0.0:
@@ -104,6 +105,12 @@ func _draw() -> void:
 			var py := 220.0 - fmod(fever_anim_timer * 40.0 + p_i * 28.0, 180.0)
 			var spark_col := Color(1.0, 0.85, 0.2, 0.6 + sin(fever_anim_timer * 5.0 + p_i) * 0.3)
 			draw_circle(Vector2(px, py), 2.5 + (p_i % 3), spark_col)
+	elif GameManager.use_rune_resonance_system and (GameManager.rune_resonance >= 75.0 or enemy_is_boss):
+		# 符文共鳴高溫前兆 / 菁英聽牌邊框微光
+		var pulse := (sin(fever_anim_timer * 4.5) + 1.0) * 0.5
+		var pre_alpha := 0.18 + pulse * 0.22
+		var pre_col := Color(1.0, 0.38, 0.22, pre_alpha) if GameManager.rune_resonance >= 80.0 else Color(0.85, 0.52, 1.0, pre_alpha)
+		draw_rect(Rect2(2, 2, 716, 306), pre_col, false, 2.5)
 
 	# 2. 繪製勇者：攻擊時切換為攻擊動作圖片 (hero_attack.png)，平時為待機圖 (hero.png)
 	var hp_center := hero_pos + hero_offset
@@ -146,7 +153,7 @@ func _draw() -> void:
 	# 陰影
 	draw_circle(Vector2(ep_center.x, 244), 34 * scale_mult, Color(0, 0, 0, 0.42))
 
-	var enemy_tex := AssetLoader.get_monster_texture(enemy_title, enemy_is_boss, is_enemy_attacking)
+	var enemy_tex := AssetLoader.get_monster_texture(enemy_title, enemy_is_boss, is_enemy_attacking, enemy_sprite_key)
 	if enemy_tex != null:
 		var e_size := (Vector2(152, 152) if is_enemy_attacking else Vector2(132, 132)) * scale_mult
 		var e_rect := Rect2(ep_center - Vector2(e_size.x * 0.54 if is_enemy_attacking else e_size.x * 0.5, e_size.y - 32), e_size)

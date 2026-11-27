@@ -7,30 +7,11 @@ description: >-
 
 # Upload & Backup to GitHub (`/push`)
 
-When the user requests to upload or back up the project:
-
-1. **Update Cross-Machine Context (`PROGRESS.md`)**:
-   - Summarize the progress, architectural decisions, completed tasks, and next steps from the current conversation and update `PROGRESS.md` in the workspace root so the next machine/session has full context.
-
-2. **Ensure `git` is in `PATH` and check repository status**:
+1. **Update `PROGRESS.md`**: Summarize the current session's completed work, architectural decisions, and next steps in `PROGRESS.md`.
+2. **Run the deterministic push script** (passing a clear commit message summarizing the changes):
    ```powershell
-   if (-not (Get-Command git -ErrorAction SilentlyContinue)) { $env:Path += ";C:\Program Files\Git\cmd" }
-   git status --short
+   powershell -NoProfile -ExecutionPolicy Bypass -File ".agents/skills/push/scripts/push.ps1" -Message "<summary of changes>"
    ```
-
-3. **Stage all changes and create a commit** if there are any uncommitted files (summarize the changes in the commit message, or use `Auto backup: <timestamp>`):
-   ```powershell
-   if (-not (Get-Command git -ErrorAction SilentlyContinue)) { $env:Path += ";C:\Program Files\Git\cmd" }
-   git add -A
-   git commit -m "<summary of changes>"
-   ```
-
-4. **Sync and push to `origin main`** (disable interactive prompts so it never hangs in the background if unauthenticated):
-   ```powershell
-   if (-not (Get-Command git -ErrorAction SilentlyContinue)) { $env:Path += ";C:\Program Files\Git\cmd" }
-   $env:GIT_TERMINAL_PROMPT="0"; $env:GCM_INTERACTIVE="never"; git pull --rebase --autostash origin main; git push -u origin main
-   ```
-
-5. **Verify and Report**:
-   - Check `git status -sb` and report the commit ID, synced file summary, and `PROGRESS.md` handoff status concisely to the user in Traditional Chinese.
+3. **Report in Traditional Chinese**:
+   - Commit ID, synced file summary, and `PROGRESS.md` handoff summary.
    - If authentication fails (`terminal prompts disabled`), remind the user to double-click `Sync_Push.bat` once to authorize GitHub in their browser.

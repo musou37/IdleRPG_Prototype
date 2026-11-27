@@ -23,7 +23,8 @@ export/
 Thumbs.db
 Desktop.ini
 
-# Editor / IDE temporary files
+# Logs & temporary files
+*.log
 *.swp
 *.swo
 *~

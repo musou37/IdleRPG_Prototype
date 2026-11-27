@@ -7,7 +7,7 @@ static var use_custom_assets: bool = true
 # 快取已載入的 Texture2D，避免每幀重複讀檔
 static var _tex_cache: Dictionary = {}
 
-# 標準美術素材路徑常數表 (未來使用「方式 A」替換素材時，只需將同名 PNG 覆蓋放入對應資料夾即可自動生效！)
+# 標準美術素材路徑常數表 (替換素材時，只需將同名 PNG 覆蓋放入對應資料夾即可自動生效)
 const PATH_CUTIN_HERO := "res://assets/cutin/hero_cutin.png"
 const PATH_BG_NORMAL := "res://assets/backgrounds/bg_normal.png"
 const PATH_BG_BOSS_RUSH := "res://assets/backgrounds/bg_boss_rush.png"
@@ -83,19 +83,25 @@ static func get_hero_texture(is_attacking: bool = false) -> Texture2D:
 			return atk_tex
 	return get_texture(PATH_SPRITE_HERO)
 
-## 依怪物名稱、是否為菁英/BOSS 與是否正在攻擊，自動挑選對應的怪物貼圖
-static func get_monster_texture(enemy_name: String, is_boss: bool, is_attacking: bool = false) -> Texture2D:
+## 依怪物 sprite_key（優先）或名稱、是否為菁英/BOSS 與是否正在攻擊，自動挑選對應的怪物貼圖
+static func get_monster_texture(enemy_name: String, is_boss: bool, is_attacking: bool = false, sprite_key: String = "") -> Texture2D:
 	if not use_custom_assets:
 		return null
 
-	# 1. 優先檢查是否有該怪物專屬命名的貼圖
+	# 1. 優先使用 GameManager.MONSTER_CATALOG 傳入的 sprite_key；若無則退回名稱關鍵字比對
 	var specific_base := ""
-	if enemy_name.contains("史萊姆"):
+	if sprite_key != "":
+		specific_base = "res://assets/sprites/monster_" + sprite_key
+	elif enemy_name.contains("史萊姆"):
 		specific_base = "res://assets/sprites/monster_slime"
 	elif enemy_name.contains("哥布林"):
 		specific_base = "res://assets/sprites/monster_goblin"
 	elif enemy_name.contains("骷髏"):
 		specific_base = "res://assets/sprites/monster_skeleton"
+	elif enemy_name.contains("魔狼"):
+		specific_base = "res://assets/sprites/monster_wolf"
+	elif enemy_name.contains("石像鬼"):
+		specific_base = "res://assets/sprites/monster_gargoyle"
 	elif enemy_name.contains("半獸人"):
 		specific_base = "res://assets/sprites/monster_orc"
 	elif enemy_name.contains("巨龍") or enemy_name.contains("魔龍"):

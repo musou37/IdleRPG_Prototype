@@ -36,7 +36,7 @@ grow_horizontal = 2
 
 [node name="StageLabel" type="Label" parent="BattleViewport/StageBanner"]
 layout_mode = 2
-text = "第 1 關 - 波次 1 / 5"
+text = "💀 累計討伐: 0 隻"
 horizontal_alignment = 1
 vertical_alignment = 1
 

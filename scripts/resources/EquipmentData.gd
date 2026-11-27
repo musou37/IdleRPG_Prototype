@@ -194,6 +194,9 @@ func _roll_single_sub_stat_value(st_type: String, stage_tier: int, r_mult: float
 func get_upgrade_cost() -> int:
 	return int(round(15 * pow(1.45, level - 1) * get_rarity_multiplier()))
 
+func get_sell_price() -> int:
+	return int(10 * rarity * level)
+
 func get_slot_name() -> String:
 	match slot:
 		SlotType.WEAPON: return "武器"

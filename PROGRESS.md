@@ -7,9 +7,10 @@
 
 ## 📌 目前專案狀態摘要
 
-- **最後更新時間**：2026-10-22
+- **最後更新時間**：2026-11-26
 - **引擎版本**：Godot 4.7.2 (GL Compatibility)
 - **專案類型**：2D 放置型 RPG 雛型 (`IdleRPG_Prototype`)
+- **架構藍圖 (SSOT)**：詳見 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - **核心開發原則**：**玩法驗證優先**——開發新功能時一律先用程式幾何繪圖/色塊/文字快速驗證機制，**預設不主動生成美術圖素**（除非明確指示）。
 
 ---
@@ -63,7 +64,11 @@
    - 啟動遊戲自動偵測並無縫讀取舊存檔接續遊玩（舊版裝備存檔亦支援自動補齊副屬性遷移）。
    - 除錯工具列提供「💾 存檔」與「🗑️ 重置進度」按鈕，方便隨時手動備份或重開新局。
 
-6. **🎨 漸進混搭美術載入與安全備案系統 (`scripts/autoload/AssetLoader.gd`, `assets/README_美術替換說明.md`)**
+6. **🔮 遠古符文石共鳴系統 (`scripts/ui/RuneResonanceUI.gd`, `scripts/autoload/GameManager.gd`)**
+   - 結合「三符文聽牌/開獎演出」與「共鳴能量槽保底天井 (0%~100%)」，平時擊殺一般怪累積共鳴並吸收魂火，擊敗菁英怪時觸發 0.88 秒「第三符文共鳴判定」開獎演出，未觸發時獲得 +25% 殘響共鳴，滿 100% 保證下隻出菁英且 100% 覺醒 BOSS RUSH。
+   - 右上角提供一鍵切換「🔮 符文共鳴: 開 / 關(舊版)」，隨時可無縫切換回純機率觸發模式。
+
+7. **🎨 漸進混搭美術載入與安全備案系統 (`scripts/utils/AssetLoader.gd`, `assets/README_美術替換說明.md`)**
    - 支援**免編輯器直接熱載入外部 PNG 圖檔**（直接覆蓋 `assets/` 內對應檔名即可生效）。
    - 具備**完整原生幾何繪圖備案（Fallback）**：若特定圖片不存在，或在除錯工具列點擊 **「🎨 美術: 正式圖素 / 原生備案」** 切換，系統會自動退回原本的程式幾何繪圖，絕不破圖或報錯。
    - 已生成並去背套用正式美術素材：
@@ -73,12 +78,18 @@
      - RUSH 寶箱（關閉上鎖 + 掀蓋開啟）：`chest_ornate_closed.png` / `chest_ornate.png`、`chest_luxury_closed.png` / `chest_luxury.png`、`chest_ultimate_closed.png` / `chest_ultimate.png`
      - 裝備部位圖示：`assets/icons/equip_weapon.png`、`equip_armor.png`、`equip_shield.png`
 
-7. **跨電腦雲端同步與記憶交接機制 (`AGENTS.md`, `.agents/skills/`)**
-   - 支援「上傳 / 備份 (`/push`)」、「下載 / 同步 (`/pull`)」與「執行 / 跑遊戲 (`/run`)」，且下載同步時自動重建 Godot 全域類別與素材快取。
+8. **跨電腦雲端同步、自動化驗證與 Skill 工具鏈 (`AGENTS.md`, `docs/ARCHITECTURE.md`, `.agents/skills/`)**
+   - 支援 `/pull`（下載同步 + 重建快取）、`/push`（更新記憶 + 提交推送）、`/run`（啟動遊戲）、`/verify`（Headless 語法/資源/核心公式驗證）與 `asset-pipeline`（標準化參數去背裁切）。
 
 ---
 
 ## 📝 近期對話決策與變更紀錄
+
+- **2026-11-26**：
+   - 完成 **AI 協作與開發架構體檢與全面升級**：
+     - 建立專案單一事實來源架構藍圖 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)，同步更新 `PROGRESS.md` 與 `assets/README_美術替換說明.md`（修正實際貼圖尺寸與 `sprite_key` 規格）。
+     - 重構 `.agents/skills/`（`pull` / `push` / `run`）抽離確定性 PowerShell 腳本並支援自動偵測 Godot 路徑，精簡 `AGENTS.md` 消除重複維護；新增 `verify`（Headless 語法、資源與公式驗證）與 `asset-pipeline`（整合並取代原本硬編碼本機路徑的 `tools/process_assets.gd` 與 `tools/process_attack_sprites.gd`）。
+     - 結構清理與輕量解耦：將 `AssetLoader.gd` 移至 `scripts/utils/` 並支援直接以 `sprite_key` 對應怪物貼圖；抽離 `scripts/systems/SaveSystem.gd` 與 `scripts/systems/CombatSystem.gd`；移除殘留 `godot_test.log`、未使用的 `stage_changed` 訊號，並在 `.gitignore` 加入 `*.log`。
 
 - **2026-11-02**：
    - 建立 **Web (HTML5) 網頁版匯出設定與 GitHub Pages 自動化部署流程 (`export_presets.cfg`, `.github/workflows/deploy-web.yml`, `project.godot`)**：
